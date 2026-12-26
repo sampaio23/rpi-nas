@@ -12,8 +12,29 @@ case "$1" in
         # Create mountpoint temporarily
         mkdir -p "$MOUNT"
 
-        # Assemble existing array
-        mdadm --assemble --scan
+        # Wait for RAID array to become available
+        TIMEOUT=30
+        ELAPSED=0
+
+        echo "Waiting for RAID1 array..."
+
+        while [ "$ELAPSED" -lt "$TIMEOUT" ]; do
+            mdadm --assemble --scan >/dev/null 2>&1
+
+            if [ -b "$MD" ] && mdadm --detail "$MD" >/dev/null 2>&1; then
+                echo "RAID array is ready."
+                break
+            fi
+
+            sleep 5
+            ELAPSED=$((ELAPSED + 5))
+        done
+
+        if [ ! -b "$MD" ] || ! mdadm --detail "$MD" >/dev/null 2>&1; then
+            echo "ERROR: RAID array unavailable after ${TIMEOUT}s"
+            rmdir "$MOUNT"
+            exit 1
+        fi
 
         # Verify that the expected array exists
         if [ ! -b "$MD" ]; then
