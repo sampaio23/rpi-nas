@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 
 # Configuration
-IMAGE="${1:-buildroot/output/images/sdcard.img}"
+IMAGE="${1:-output/images/sdcard.img}"
 MOUNTPOINT="/mnt/rpi-qemu-boot"
 
 LOOP=""
@@ -75,6 +75,10 @@ CMDLINE=$(echo "$CMDLINE" | sed \
 CMDLINE+=" earlycon=pl011,mmio32,0x09000000"
 CMDLINE+=" loglevel=8 ignore_loglevel"
 
+# Creating fake drives
+[ -f "/tmp/disk1.qcow2" ] || qemu-img create -f qcow2 /tmp/disk1.qcow2 1G
+[ -f "/tmp/disk2.qcow2" ] || qemu-img create -f qcow2 /tmp/disk2.qcow2 1G
+
 qemu-system-aarch64 \
     -machine virt \
     -cpu cortex-a72 \
@@ -84,7 +88,11 @@ qemu-system-aarch64 \
     -initrd "$INITRD" \
     -append "$CMDLINE" \
     -display none \
-    -serial stdio \
-    -monitor none \
+    -serial mon:stdio \
+    -drive if=none,id=disk1,file=/tmp/disk1.qcow2,format=qcow2 \
+    -device virtio-blk-device,drive=disk1 \
+    -drive if=none,id=disk2,file=/tmp/disk2.qcow2,format=qcow2 \
+    -device virtio-blk-device,drive=disk2 \
+    -nic user,model=virtio-net-pci \
     -no-reboot
 
