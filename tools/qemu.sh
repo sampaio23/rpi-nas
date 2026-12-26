@@ -93,6 +93,6 @@ qemu-system-aarch64 \
     -device virtio-blk-device,drive=disk1 \
     -drive if=none,id=disk2,file=/tmp/disk2.qcow2,format=qcow2 \
     -device virtio-blk-device,drive=disk2 \
-    -nic user,model=virtio-net-pci \
+    -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:2049-:2049 \
     -no-reboot
 

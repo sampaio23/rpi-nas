@@ -1,0 +1,54 @@
+#!/bin/sh
+
+MD=/dev/md0
+MOUNT=/srv/nas
+
+case "$1" in
+    start)
+        echo "Checking RAID1 array..."
+
+        mkdir -p /srv
+
+        # Create mountpoint temporarily
+        mkdir -p "$MOUNT"
+
+        # Assemble existing array
+        mdadm --assemble --scan
+
+        # Verify that the expected array exists
+        if [ ! -b "$MD" ]; then
+            echo "ERROR: RAID array unavailable"
+            rmdir "$MOUNT"
+            exit 1
+        fi
+
+        # Verify array status
+        if ! mdadm --detail "$MD" >/dev/null 2>&1; then
+            echo "ERROR: Invalid RAID array"
+            rmdir "$MOUNT"
+            exit 1
+        fi
+
+        # Mount filesystem
+        if ! mount -t ext4 "$MD" "$MOUNT"; then
+            echo "ERROR: Cannot mount RAID filesystem"
+            rmdir "$MOUNT"
+            exit 1
+        fi
+
+        chown 1000:1000 "$MOUNT"
+        echo "RAID1 mounted at $MOUNT"
+        ;;
+
+    stop)
+        umount "$MOUNT"
+        mdadm --stop "$MD"
+        ;;
+
+    *)
+        echo "Usage: $0 {start|stop}"
+        exit 1
+        ;;
+esac
+
+exit 0

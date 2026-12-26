@@ -1,0 +1,89 @@
+#!/bin/sh
+
+set -eu
+
+MD=/dev/md0
+MIN_DISKS=2
+
+usage() {
+    echo "Usage: $0 <disk1> <disk2> [disk3 ...]"
+    exit 1
+}
+
+[ "$#" -ge "$MIN_DISKS" ] || usage
+
+NUM_DISKS=$#
+
+echo "===================================="
+echo " RAID provisioning"
+echo "===================================="
+echo "RAID device: $MD"
+echo "RAID level:  RAID1"
+echo "Disk count:  $NUM_DISKS"
+echo
+
+# Validate disks and duplicates
+SEEN=" "
+
+for DISK in "$@"; do
+    if [ ! -b "$DISK" ]; then
+        echo "ERROR: $DISK is not a block device"
+        exit 1
+    fi
+
+    case "$SEEN" in
+        *" $DISK "*)
+            echo "ERROR: Duplicate disk: $DISK"
+            exit 1
+            ;;
+    esac
+
+    SEEN="${SEEN}${DISK} "
+done
+
+echo "WARNING: ALL DATA ON THESE DISKS WILL BE DESTROYED!"
+for DISK in "$@"; do
+    echo "  $DISK"
+done
+echo
+
+printf "Type ERASE to continue: "
+read CONFIRM
+
+[ "$CONFIRM" = "ERASE" ] || {
+    echo "Aborted."
+    exit 1
+}
+
+# Stop existing array
+mdadm --stop "$MD" 2>/dev/null || true
+
+# Remove old RAID metadata
+for DISK in "$@"; do
+    mdadm --zero-superblock --force "$DISK" 2>/dev/null || true
+done
+
+# Create RAID1
+mdadm --create "$MD" \
+    --metadata=1.2 \
+    --level=1 \
+    --raid-devices="$NUM_DISKS" \
+    "$@"
+
+# Wait for synchronization
+mdadm --wait "$MD"
+
+# Create ext4 filesystem
+mkfs.ext4 -F -L NAS "$MD"
+
+echo
+echo "RAID successfully created:"
+mdadm --detail "$MD"
+
+echo
+echo "Filesystem:"
+blkid "$MD" || true
+
+echo
+echo "Done."
+
